@@ -51,7 +51,7 @@ Lambda code specifically.
 - **Storage:** DynamoDB (request logs, 24h TTL), Aurora RDS (target database)
 - **Target infrastructure monitored:** EC2, Aurora
 
-## Infrastructure decisions I made and can explain
+## Infrastructure decisions I made 
 
 **Private subnet for the data tier.** Aurora has no public IP. All queries
 to it run inside AWS's internal network via Boto3, rather than exposing the
@@ -82,10 +82,6 @@ rather than a wildcard policy — it can check status, and nothing else.
    cd aws-architecture-visualizer
    npm install
    ```
-   *(Replace the URL above with this repo's real address before sharing
-   this file with anyone — a placeholder link here is the first thing that
-   makes a reviewer doubt whether the project was actually run and tested.)*
-
 2. Open `src/App.tsx` and set your deployed API Gateway endpoint URL.
 
 3. Start the frontend locally:
@@ -110,7 +106,7 @@ rather than a wildcard policy — it can check status, and nothing else.
 ## What I'd do differently for production
 
 - Move Terraform-based provisioning in place of manual console setup (in
-  progress — see my other repos).
+  progress).
 - Use ECR + ECS/EKS instead of a single EC2 instance for the target
   compute layer.
 - Replace the plain HTTP frontend hosting with HTTPS via CloudFront + ACM.
