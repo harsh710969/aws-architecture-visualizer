@@ -1,71 +1,118 @@
-# AWS Distributed Infrastructure Monitoring Plane & Request Visualizer
+# AWS Distributed Infrastructure Monitoring & Request Visualizer
 
-An interactive, full-stack cloud architecture visualization plane built to demonstrate advanced **SAA-C03 (AWS Certified Solutions Architect – Associate)** tier engineering design patterns. This platform acts as a decentralized monitoring system, allowing users to dynamically trigger live infrastructure health inspections while tracing real-time request trajectory animations across modern serverless boundaries.
+An interactive cloud architecture demo that lets a user trigger live
+infrastructure health checks and watch requests move across a serverless
+AWS backend in real time.
 
----
+## What I built vs. what I used
 
-## 🏛️ System Architecture
+To be upfront about authorship: the application code — the React frontend
+and the Python Lambda handler — was AI-generated and adapted, not written
+by me from scratch. My own work on this project was the AWS side:
+provisioning and wiring together the services, writing the IAM policies,
+isolating the data tier in a private subnet, and configuring the DynamoDB
+TTL logging. I can walk through and explain every infrastructure decision
+below; I'd point to this section first if asked about the frontend or
+Lambda code specifically.
 
-[ Users / Browsers ]│ (HTTPS)▼┌──────────────────────┐│  S3 Static Website   ││ (Frontend React App) │└──────────────────────┘│(REST Actions travel via JavaScript)│▼┌──────────────────────┐│  Amazon API Gateway  │ (Regional Proxy Route)└──────────┬───────────┘│▼┌──────────────────────┐│      AWS Lambda      │ (Serverless Orchestrator)│  (Python Boto3 SDK)  │└────┬───┬───┬───┬─────┘┌──────────────────────────┘   │   │   │     └────────────────────────┐▼                              ▼   │   ▼                              ▼┌────────────────────┐        ┌──────────────┴───┐   ┌────────────────────┐  ┌────────────────────┐│  Amazon DynamoDB   │        │   Amazon EC2     │   │ Amazon Aurora RDS  │  │     AWS Lambda     ││ (24h TTL Log Table)│        │ (t2.micro Node)  │   │ (db.t3.micro DB)   │  │ (Self-Status Check)│└────────────────────┘        └──────────────────┘   └────────────────────┘  └────────────────────┘
-## ⚡ Technical Stack Matrix
+## System Architecture
 
-*   **Frontend User Interface:** React.js, TypeScript, Tailwind CSS, Lucide Vector Engines.
-*   **API Management & Routing:** Amazon API Gateway (REST Framework, Proxy Integration).
-*   **Compute & Logic Engine:** AWS Lambda (Python 3.12 Serverless Runtime Context Environment).
-*   **Infrastructure Management SDK:** Boto3 (AWS Software Development Kit).
-*   **State Persistence Ledger:** Amazon DynamoDB (NoSQL Data Tier with automated TTL scrubbing).
-*   **Target Infrastructure Sub-systems:** Amazon EC2, Amazon Aurora PostgreSQL Serverless v2.
-
----
-
-## 🛠️ Architectural Trade-Offs & SAA-C03 Realities
-
-### 1. Zero-Ingress Data Tier Isolation
-Rather than exposing target storage systems (**Amazon Aurora**) to the public internet by binding public IPv4 mapping paths, this project implements standard enterprise isolation zones. The data tier lives securely inside a private subnet layer. Inbound telemetry queries are conducted entirely over the AWS internal control plane using native **Boto3 SDK abstractions**, neutralizing standard perimeter network attack paths.
-
-### 2. Stateless Core Compute Orchestration
-The central compute runtime (**AWS Lambda**) is designed to be entirely stateless. External resource clients are instantiated inside the global environment scope to maximize execution context container caching across consecutive concurrent executions, significantly dropping initialization cold-start overhead penalties.
-
-### 3. Decoupled Storage Auditing & Automated TTL Scrubbing
-Every metric diagnostic interaction triggers a write stream update transaction to **Amazon DynamoDB**. To shield the database layer from data bloat costs, **Time to Live (TTL)** automation parameters are attached to each ledger object token. AWS automatically scrubs record fields exactly 24 hours after execution, keeping storage thin and highly optimized.
-
-### 4. Least-Privilege IAM Boundary Control
-The backend functions run under strict administrative perimeters. Instead of assigning wildcard `*` permissions, fine-grained **IAM execution policies** isolate specific read tasks (`ec2:DescribeInstances`, `rds:DescribeDBClusters`), enforcing strict boundary protection principles.
-
----
-
-## 🚀 Local Installation & Configuration Setup
-
-### Prerequisites
-Ensure your local machine has [Node.js (v18+)](https://nodejs.org) and the [AWS CLI](https://amazon.com) installed and configured before compiling assets.
-
-### 1. Clone & Install Core Frontend Dependencies
-```bash
-git clone https://github.com
-cd YOUR_REPOSITORY_NAME
-npm install
+```
+[ Users / Browsers ]
+        │ (HTTPS)
+        ▼
+┌──────────────────────┐
+│ S3 Static Website     │
+│ (Frontend React App)  │
+└──────────┬────────────┘
+           │ (REST calls via JavaScript)
+           ▼
+┌──────────────────────┐
+│ Amazon API Gateway     │  (Regional REST proxy)
+└──────────┬────────────┘
+           ▼
+┌──────────────────────┐
+│ AWS Lambda             │  (Python, Boto3)
+└───┬───┬───┬───┬────────┘
+    │   │   │   └─────────────────────┐
+    ▼   ▼   ▼                         ▼
+┌─────────┐ ┌────────┐ ┌───────────┐ ┌────────────┐
+│ DynamoDB │ │ EC2     │ │ Aurora RDS │ │ Lambda      │
+│ (24h TTL │ │(t2.micro)│ │(db.t3.micro)│ │(status check)│
+│ log table)│ │         │ │            │ │            │
+└─────────┘ └────────┘ └───────────┘ └────────────┘
 ```
 
-### 2. Bind Active AWS API Gateway Enclaves
-Open `src/App.tsx` and assign your live production endpoint reference URL inside the configuration settings.
+## Tech stack
 
-### 3. Initialize Local Development Environment
-```bash
-npm start
+- **Frontend:** React, TypeScript, Tailwind CSS (AI-generated, adapted by me)
+- **API layer:** Amazon API Gateway (REST, proxy integration)
+- **Compute:** AWS Lambda, Python 3.12, Boto3 (AI-generated, adapted by me)
+- **Storage:** DynamoDB (request logs, 24h TTL), Aurora RDS (target database)
+- **Target infrastructure monitored:** EC2, Aurora
+
+## Infrastructure decisions I made and can explain
+
+**Private subnet for the data tier.** Aurora has no public IP. All queries
+to it run inside AWS's internal network via Boto3, rather than exposing the
+database to the internet — removing an entire class of external attack
+surface.
+
+**Stateless Lambda.** AWS SDK clients are created outside the handler
+function, in the global scope, so they're reused across warm invocations
+instead of being recreated on every call — this reduces cold-start
+overhead.
+
+**TTL-based log cleanup.** Every health-check request writes an entry to
+DynamoDB with a 24-hour TTL attribute. AWS automatically deletes expired
+entries, so the log table never grows unbounded and storage cost stays
+predictable.
+
+**Least-privilege IAM.** The Lambda's execution role is scoped to specific
+read-only actions (`ec2:DescribeInstances`, `rds:DescribeDBClusters`)
+rather than a wildcard policy — it can check status, and nothing else.
+
+## Local setup
+
+**Prerequisites:** Node.js (v18+) and the AWS CLI installed and configured.
+
+1. Clone the repo:
+   ```
+   git clone https://github.com/harsh710969/aws-architecture-visualizer.git
+   cd aws-architecture-visualizer
+   npm install
+   ```
+   *(Replace the URL above with this repo's real address before sharing
+   this file with anyone — a placeholder link here is the first thing that
+   makes a reviewer doubt whether the project was actually run and tested.)*
+
+2. Open `src/App.tsx` and set your deployed API Gateway endpoint URL.
+
+3. Start the frontend locally:
+   ```
+   npm start
+   ```
+   The app runs at `http://localhost:3000`.
+
+## Repository structure
+
 ```
-Your local system environment will mount the visual rendering interface cleanly on **`http://localhost:3000`**.
-
----
-
-## 📂 Repository Structure
-
-```text
 ├── backend/
-│   └── lambda_function.py      # Core Serverless Python Backend Handler Engine
+│   └── lambda_function.py   # Lambda handler (AI-generated, adapted)
 ├── src/
-│   ├── App.tsx                 # Full Responsive Dynamic Dashboard Interface
-│   ├── index.tsx               # App Root Entry Mapping
-│   └── index.css               # Global Styling Configurations
-├── package.json                # Project Dependencies & Task Configurations
-└── README.md                   # Systems Engineering Documentation
+│   ├── App.tsx              # Main dashboard UI (AI-generated, adapted)
+│   ├── index.tsx            # App entry point
+│   └── index.css            # Styles
+├── package.json
+└── README.md
 ```
+
+## What I'd do differently for production
+
+- Move Terraform-based provisioning in place of manual console setup (in
+  progress — see my other repos).
+- Use ECR + ECS/EKS instead of a single EC2 instance for the target
+  compute layer.
+- Replace the plain HTTP frontend hosting with HTTPS via CloudFront + ACM.
+- Move any secrets into AWS Secrets Manager instead of environment
+  variables in the frontend config.
